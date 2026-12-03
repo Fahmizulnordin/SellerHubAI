@@ -35,4 +35,40 @@ router.get("/schedules", (req, res) => {
   res.json(schedules);
 });
 
+let published = [];
+
+router.post("/publish", (req, res) => {
+  const item = {
+    id: Date.now(),
+    product: req.body.product,
+    caption: req.body.caption,
+    platform: req.body.platform || "【entity-Facebook¦canonical_name=Facebook】",
+    publishedAt: new Date().toLocaleString("en-MY"),
+    status: "Published"
+  };
+  published.push(item);
+  res.json({ success: true, item: item });
+});
+
+router.get("/published", (req, res) => {
+  res.json(published);
+});
+
+let products = [];
+
+router.post("/products", (req, res) => {
+  const item = {
+    id: Date.now(),
+    name: req.body.name,
+    price: req.body.price,
+    desc: req.body.desc
+  };
+  products.push(item);
+  res.json({ success: true, item: item });
+});
+
+router.get("/products", (req, res) => {
+  res.json(products);
+});
+
 module.exports = router;
