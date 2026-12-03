@@ -10,8 +10,12 @@ router.post("/generate", async (req, res) => {
     const price = req.body.price;
     const desc = req.body.desc;
     const lang = req.body.lang;
-    const caption = await generateCaption(product, price, desc, lang);
-    res.json({ caption: caption });
+    const result = await generateCaption(product, price, desc, lang);
+if (typeof result === "object") {
+  res.json(result);
+} else {
+  res.json({ caption: result, captions: { Facebook: result, Threads: result, Instagram: result, WhatsApp: result } });
+}
   } catch (err) {
     console.log(err);
     res.status(500).json({ error: "Gagal generate caption" });
@@ -74,6 +78,12 @@ router.get("/products", (req, res) => {
 router.delete("/products/:id", (req, res) => {
   const id = Number(req.params.id);
   products = products.filter((p) => p.id !== id);
+  res.json({ success: true });
+});
+
+router.delete("/schedules/:id", (req, res) => {
+  const id = Number(req.params.id);
+  schedules = schedules.filter((s) => s.id != id);
   res.json({ success: true });
 });
 

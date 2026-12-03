@@ -5,137 +5,224 @@ function App() {
   const [price, setPrice] = useState("");
   const [desc, setDesc] = useState("");
   const [caption, setCaption] = useState("");
+  const [imagePreview, setImagePreview] = useState("");
+  const [captions, setCaptions] = useState(null);
+  const [activeTab, setActiveTab] = useState("Facebook");
   const [lang, setLang] = useState("BM");
   const [scheduleTime, setScheduleTime] = useState("");
-  const [platform, setPlatform] = useState("Facebook");
+  const [selectedPlatforms, setSelectedPlatforms] = useState(["Facebook"]);
   const [schedules, setSchedules] = useState([]);
   const [published, setPublished] = useState([]);
   const [products, setProducts] = useState([]);
 
   const loadSchedules = async () => { try { const r = await fetch("http://localhost:5000/api/posts/schedules"); setSchedules(await r.json()); } catch (e) {} };
+const deleteSchedule = async (id) => {
+  if (!confirm("Delete this schedule?")) return;
+  try {
+    await fetch("http://localhost:5000/api/posts/schedules/" + id, { method: "DELETE" });
+  } catch (e) {}
+  setSchedules(schedules.filter((s) => s.id !== id));
+  loadSchedules();
+};
+
+const clearAllSchedules = async () => {
+  if (!confirm("Clear ALL schedules?")) return;
+  for (const s of schedules) {
+    try { await fetch("http://localhost:5000/api/posts/schedules/" + s.id, { method: "DELETE" }); } catch (e) {}
+  }
+  setSchedules([]);
+};
   const loadPublished = async () => { try { const r = await fetch("http://localhost:5000/api/posts/published"); setPublished(await r.json()); } catch (e) {} };
   const loadProducts = async () => { try { const r = await fetch("http://localhost:5000/api/posts/products"); setProducts(await r.json()); } catch (e) {} };
   useEffect(() => { loadSchedules(); loadPublished(); loadProducts(); }, []);
 
+  const togglePlatform = (p) => {
+    if (selectedPlatforms.includes(p)) setSelectedPlatforms(selectedPlatforms.filter((x) => x !== p));
+    else setSelectedPlatforms([...selectedPlatforms, p]);
+  };
+
+  const handleImage = (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => setImagePreview(reader.result);
+  reader.readAsDataURL(file);
+};
   const generate = async () => {
-    if (!product) { alert("Please enter product name first!"); return; }
-    setCaption("AI is writing the best caption for you...");
+    if (!product) { alert("Please enter product name!"); return; }
+    setCaption("AI is writing...");
     try {
       const res = await fetch("http://localhost:5000/api/posts/generate", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ product: product, price: price, desc: desc, lang: lang })
       });
-      const data = await res.json(); setCaption(data.caption);
-    } catch (e) { setCaption("Backend is not running."); }
+      const data = await res.json();
+     const newCaptions = data.captions || { Facebook: data.caption, Threads: data.caption, Instagram: data.caption, WhatsApp: data.caption };
+setCaptions(newCaptions);
+setCaption(newCaptions[activeTab] || data.caption);
+// Jangan reset ke Facebook, biar kat tab yang sama
+// setActiveTab("Facebook"); <-- buang / komen line ni
+    } catch (e) { setCaption("Backend not running."); }
   };
 
   const saveProduct = async () => {
-    if (!product) { alert("Please enter product name first!"); return; }
-    await fetch("http://localhost:5000/api/posts/products", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: product, price: price, desc: desc })
-    });
+    if (!product) return;
+    await fetch("http://localhost:5000/api/posts/products", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: product, price: price, desc: desc }) });
     alert("Product saved!"); loadProducts();
   };
-
-  const useProduct = (p) => { setProduct(p.name); setPrice(p.price); setDesc(p.desc); window.scrollTo(0, 0); };
   const deleteProduct = async (id) => {
-  if (!confirm("Delete this product?")) return;
-  await fetch("http://localhost:5000/api/posts/products/" + id, { method: "DELETE" });
-  loadProducts();
-};
+    if (!confirm("Delete this product?")) return;
+    await fetch("http://localhost:5000/api/posts/products/" + id, { method: "DELETE" }); loadProducts();
+  };
+  const useProduct = (p) => { setProduct(p.name); setPrice(p.price); setDesc(p.desc); };
+
   const schedulePost = async () => {
-    if (!caption || !scheduleTime) { alert("Generate first & pick a date!"); return; }
-    await fetch("http://localhost:5000/api/posts/schedule", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ product: product, caption: caption, scheduleTime: scheduleTime, platform: platform })
-    });
-    alert("Scheduled!"); loadSchedules();
+    if (!caption || !scheduleTime) { alert("Generate & pick date!"); return; }
+    await fetch("http://localhost:5000/api/posts/schedule", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ product: product, caption: caption, scheduleTime: scheduleTime, platform: selectedPlatforms.join(", "), platforms: selectedPlatforms }) });
+    alert("Scheduled to: " + selectedPlatforms.join(", ")); loadSchedules();
   };
   const publishNow = async () => {
-    if (!caption) { alert("Generate first!"); return; }
-    await fetch("http://localhost:5000/api/posts/publish", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ product: product, caption: caption, platform: platform })
-    });
-    alert("Published!"); loadPublished();
-  };
+  if (!caption) { alert("Generate first!"); return; }
+  if (selectedPlatforms.length === 0) { alert("Tick at least 1 platform!"); return; }
+  for (const plat of selectedPlatforms) {
+    const capToUse = captions ? (captions[plat] || caption) : caption;
+    if (plat === "WhatsApp") {
+  window.open("https://web.whatsapp.com/", "_blank");
+  try { await navigator.clipboard.writeText(capToUse); } catch (e) {}
+  if (imagePreview) {
+        const a = document.createElement("a");
+        a.href = imagePreview;
+        a.download = (product || "product") + ".jpg";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      }
+      window.open("https://web.whatsapp.com/", "_blank");
+      alert("WhatsApp Ready! \n\n1. Gambar dah auto-download\n2. Caption dah auto-copy\n\nPergi WhatsApp Web tu -> Tekan Status -> Tekan + -> Pilih gambar yang baru download tu -> Tekan Paste untuk caption -> Post!");
+      continue;
+    } else {
+      await fetch("http://localhost:5000/api/posts/publish", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ product: product, caption: capToUse, platform: plat })
+      });
+    }
+  }
+  alert("Shared to: " + selectedPlatforms.join(", "));
+  loadPublished();
+};
 
-  const inputStyle = { width: "100%", padding: 12, borderRadius: 10, border: "1px solid #E5E7EB", outline: "none", fontSize: 14, boxSizing: "border-box" };
-  const cardStyle = { background: "white", borderRadius: 16, padding: 20, boxShadow: "0 4px 20px rgba(0,0,0,0.06)", marginBottom: 20 };
+  const inputStyle = { width: "100%", padding: 10, borderRadius: 8, border: "1px solid #E5E7EB", outline: "none", fontSize: 13, boxSizing: "border-box" };
+  const cardStyle = { background: "white", borderRadius: 14, padding: 16, boxShadow: "0 2px 12px rgba(0,0,0,0.05)" };
 
   return (
-    <div style={{ background: "#F8F9FB", minHeight: "100vh", fontFamily: "Segoe UI, Arial", paddingBottom: 40 }}>
-      <div style={{ background: "#111827", color: "white", padding: "20px 0" }}>
-        <div style={{ maxWidth: 760, margin: "0 auto", padding: "0 20px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <div><div style={{ fontSize: 24, fontWeight: 800 }}>SellerHub <span style={{ color: "#F59E0B" }}>AI</span></div><div style={{ fontSize: 13, color: "#9CA3AF" }}>Write once. Sell everywhere.</div></div>
-          <div style={{ background: "#1F2937", padding: "6px 12px", borderRadius: 20, fontSize: 12 }}>✨ AI Gemini • FREE</div>
+    <div style={{ background: "#F8F9FB", minHeight: "100vh", fontFamily: "Segoe UI, Arial" }}>
+      <div style={{ background: "#111827", color: "white", padding: "12px 0" }}>
+        <div style={{ maxWidth: 1100, margin: "0 auto", padding: "0 16px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div style={{ fontSize: 20, fontWeight: 800 }}>SellerHub <span style={{ color: "#F59E0B" }}>AI</span> <span style={{ fontSize: 12, fontWeight: 400, color: "#9CA3AF" }}>Write once. Sell everywhere.</span></div>
+          <div style={{ fontSize: 12 }}>📦 {products.length} Products • 📤 {published.length} Published • 🕒 {schedules.length} Scheduled</div>
         </div>
       </div>
 
-      <div style={{ maxWidth: 760, margin: "20px auto", padding: "0 20px" }}>
-        <div style={{ display: "flex", gap: 12, marginBottom: 20 }}>
-          <div style={{ flex: 1, background: "white", borderRadius: 12, padding: 14, textAlign: "center", boxShadow: "0 2px 10px rgba(0,0,0,0.05)" }}><div style={{ fontSize: 22, fontWeight: 800 }}>{products.length}</div><div style={{ fontSize: 12, color: "#6B7280" }}>Saved Products</div></div>
-          <div style={{ flex: 1, background: "white", borderRadius: 12, padding: 14, textAlign: "center", boxShadow: "0 2px 10px rgba(0,0,0,0.05)" }}><div style={{ fontSize: 22, fontWeight: 800 }}>{published.length}</div><div style={{ fontSize: 12, color: "#6B7280" }}>Published</div></div>
-          <div style={{ flex: 1, background: "white", borderRadius: 12, padding: 14, textAlign: "center", boxShadow: "0 2px 10px rgba(0,0,0,0.05)" }}><div style={{ fontSize: 22, fontWeight: 800 }}>{schedules.length}</div><div style={{ fontSize: 12, color: "#6B7280" }}>Scheduled</div></div>
-        </div>
+      <div style={{ maxWidth: 1100, margin: "14px auto", padding: "0 16px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, alignItems: "start" }}>
+          <div>
+            <div style={cardStyle}>
+              <h3 style={{ margin: "0 0 8px 0" }}>📦 Product Library</h3>
+              <div style={{ maxHeight: 140, overflowY: "auto" }}>
+                {products.length === 0 && <p style={{ color: "#9CA3AF", fontSize: 13 }}>No products yet.</p>}
+                {products.map((p) => (
+                  <div key={p.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#F9FAFB", padding: 8, borderRadius: 8, marginBottom: 6 }}>
+                    <div style={{ fontSize: 13 }}><b>{p.name}</b> - RM{p.price}</div>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <button onClick={() => useProduct(p)} style={{ background: "#111827", color: "white", border: "none", padding: "6px 12px", borderRadius: 20, cursor: "pointer", fontSize: 12 }}>Use</button>
+                      <button onClick={() => deleteProduct(p.id)} style={{ background: "#FEE2E2", border: "none", padding: "6px 10px", borderRadius: 20, cursor: "pointer" }}>🗑️</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
 
-        <div style={cardStyle}>
-          <h2 style={{ margin: "0 0 4px 0" }}>📦 Product Library</h2>
-          <p style={{ color: "#6B7280", fontSize: 13, marginTop: 0 }}>Click Use to sell this product again without retyping.</p>
-          {products.length === 0 && <p style={{ color: "#9CA3AF" }}>No products yet. Save your first product below.</p>}
-          {products.map((p) => (
-            <div key={p.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#F9FAFB", padding: 12, borderRadius: 10, marginBottom: 8 }}>
-              <div><b>{p.name}</b> <span style={{ background: "#FEF3C7", padding: "2px 8px", borderRadius: 20, fontSize: 12 }}>RM{p.price}</span><br /><span style={{ fontSize: 13, color: "#6B7280" }}>{p.desc}</span></div>
+            <div style={{ ...cardStyle, marginTop: 14 }}>
+              <h3 style={{ margin: "0 0 10px 0" }}>✨ Create Post</h3>
+              <label style={{ fontSize: 12, fontWeight: 600 }}>Product Name</label>
+              <input value={product} onChange={(e) => setProduct(e.target.value)} placeholder="E.g: Rumah Teres Shah Alam" style={{ ...inputStyle, margin: "4px 0 8px 0" }} />
               <div style={{ display: "flex", gap: 8 }}>
-  <button onClick={() => useProduct(p)} style={{ background: "#111827", color: "white", border: "none", padding: "8px 16px", borderRadius: 20, cursor: "pointer" }}>Use →</button>
-  <button onClick={() => deleteProduct(p.id)} style={{ background: "#FEE2E2", color: "#DC2626", border: "none", padding: "8px 12px", borderRadius: 20, cursor: "pointer" }}>🗑️</button>
+                <div style={{ flex: 1 }}><label style={{ fontSize: 12, fontWeight: 600 }}>Price (RM)</label><input value={price} onChange={(e) => setPrice(e.target.value)} placeholder="450000" style={{ ...inputStyle, marginTop: 4 }} /></div>
+                <div style={{ flex: 1 }}><label style={{ fontSize: 12, fontWeight: 600 }}>Caption Language</label><select value={lang} onChange={(e) => setLang(e.target.value)} style={{ ...inputStyle, marginTop: 4 }}><option value="BM">Bahasa Melayu</option><option value="EN">English</option></select></div>
+              </div>
+              <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginTop: 8 }}>What is great?</label>
+              <textarea value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="4 bilik, dekat sekolah..." rows={2} style={{ ...inputStyle, marginTop: 4 }} />
+              <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginTop: 8 }}>Product Photo</label>
+<input type="file" accept="image/*" onChange={handleImage} style={{ marginTop: 4, fontSize: 12 }} />
+{imagePreview && <img src={imagePreview} alt="preview" style={{ width: "100%", height: 120, objectFit: "cover", borderRadius: 10, marginTop: 8 }} />}
+              <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+                <button onClick={generate} style={{ flex: 2, background: "#111827", color: "white", border: "none", padding: 12, borderRadius: 10, cursor: "pointer", fontWeight: 700 }}>✨ Generate With AI</button>
+                <button onClick={saveProduct} style={{ flex: 1, background: "white", border: "1px solid #E5E7EB", padding: 12, borderRadius: 10, cursor: "pointer" }}>💾 Save</button>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div style={cardStyle}>
+              <h3 style={{ margin: "0 0 8px 0" }}>👀 Preview</h3>
+              {!caption && <p style={{ color: "#9CA3AF", fontSize: 13 }}>Generate first, preview will show here. No need to scroll.</p>}
+              {caption && (
+                <div>
+                  <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
+                    {["Facebook", "Threads", "WhatsApp"].map((t) => (
+                      <button key={t} onClick={() => { 
+  if (captions) {
+    const updated = { ...captions, [activeTab]: caption };
+    setCaptions(updated);
+    setActiveTab(t);
+    setCaption(updated[t] || caption);
+  } else {
+    setActiveTab(t);
+  }
+}} style={{ background: activeTab === t ? "#111827" : "white", color: activeTab === t ? "white" : "#111827", border: "1px solid #E5E7EB", padding: "6px 12px", borderRadius: 20, cursor: "pointer", fontSize: 12 }}>{t === "Facebook" ? "📘 Facebook" : t === "Threads" ? "🧵 Threads" : "💬 WhatsApp"}</button>
+                    ))}
+                  </div>
+                  <textarea value={caption} onChange={(e) => setCaption(e.target.value)} rows={6} style={{ width: "100%", background: "#F9FAFB", padding: 12, borderRadius: 10, fontSize: 13, lineHeight: 1.5, border: "1px solid #E5E7EB", outline: "none", boxSizing: "border-box" }} />
+<p style={{ fontSize: 11, color: "#6B7280" }}>Boleh edit terus kat sini kalau ayat AI tak kena. Taip je ayat kau sendiri.</p>
+                  <button onClick={() => navigator.clipboard.writeText(caption)} style={{ marginTop: 8, background: "white", border: "1px solid #E5E7EB", padding: "6px 12px", borderRadius: 20, cursor: "pointer", fontSize: 12 }}>📋 Copy Caption</button>
+                  <button onClick={generate} style={{ marginLeft: 6, background: "#111827", color: "white", border: "none", padding: "6px 12px", borderRadius: 20, cursor: "pointer", fontSize: 12 }}>🔄 Generate Balik</button>
+                </div>
+              )}
+
+              <h3 style={{ margin: "14px 0 8px 0" }}>🚀 Where To Share? Tick All</h3>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {["Facebook", "Threads", "Instagram", "WhatsApp"].map((p) => (
+                  <label key={p} style={{ background: selectedPlatforms.includes(p) ? "#111827" : "white", color: selectedPlatforms.includes(p) ? "white" : "#111827", border: "1px solid #E5E7EB", padding: "7px 12px", borderRadius: 20, cursor: "pointer", fontSize: 12 }}>
+                    <input type="checkbox" checked={selectedPlatforms.includes(p)} onChange={() => togglePlatform(p)} style={{ marginRight: 5 }} />
+                    {p === "Facebook" ? "📘 FB Page" : p === "Threads" ? "🧵 Threads" : p === "Instagram" ? "📸 IG" : "💬 WhatsApp"}
+                  </label>
+                ))}
+              </div>
+              <p style={{ fontSize: 11, color: "#6B7280" }}>FB = Your Page (not Group). WhatsApp = Open WA with caption for Status.</p>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button onClick={publishNow} style={{ flex: 1, background: "#F59E0B", color: "white", border: "none", padding: 11, borderRadius: 10, cursor: "pointer", fontWeight: 700 }}>Publish Now</button>
+                <input type="datetime-local" value={scheduleTime} onChange={(e) => setScheduleTime(e.target.value)} style={{ flex: 1, ...inputStyle }} />
+                <button onClick={schedulePost} style={{ background: "#10B981", color: "white", border: "none", padding: "11px 14px", borderRadius: 10, cursor: "pointer", fontWeight: 700 }}>Schedule</button>
+              </div>
+            </div>
+
+            <div style={{ ...cardStyle, marginTop: 14 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+  <h3 style={{ margin: 0, fontSize: 14 }}>📤 History - Published ({published.length}) • Scheduled ({schedules.length})</h3>
+  {schedules.length > 0 && <button onClick={clearAllSchedules} style={{ background: "#FEE2E2", border: "none", padding: "4px 10px", borderRadius: 20, cursor: "pointer", fontSize: 11 }}>Clear All Schedules</button>}
 </div>
-            </div>
-          ))}
-        </div>
-
-        <div style={cardStyle}>
-          <h2 style={{ marginTop: 0 }}>✨ Create New Post</h2>
-          <label style={{ fontSize: 13, fontWeight: 600 }}>Product Name</label><br />
-          <input value={product} onChange={(e) => setProduct(e.target.value)} placeholder="E.g: Premium Bawal Tudung" style={{ ...inputStyle, marginBottom: 12, marginTop: 4 }} /><br />
-          <div style={{ display: "flex", gap: 12 }}>
-            <div style={{ flex: 1 }}><label style={{ fontSize: 13, fontWeight: 600 }}>Price (RM)</label><br /><input value={price} onChange={(e) => setPrice(e.target.value)} placeholder="29.90" style={{ ...inputStyle, marginTop: 4 }} /></div>
-            <div style={{ flex: 1 }}><label style={{ fontSize: 13, fontWeight: 600 }}>Caption Language</label><br /><select value={lang} onChange={(e) => setLang(e.target.value)} style={{ ...inputStyle, marginTop: 4 }}><option value="BM">Bahasa Melayu</option><option value="EN">English</option></select></div>
-          </div><br />
-          <label style={{ fontSize: 13, fontWeight: 600 }}>What is great about this product?</label><br />
-          <textarea value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="E.g: Cool fabric, easy to shape, not transparent..." rows={3} style={{ ...inputStyle, marginTop: 4 }} /><br /><br />
-          <div style={{ display: "flex", gap: 10 }}>
-            <button onClick={generate} style={{ flex: 2, background: "#111827", color: "white", border: "none", padding: 14, borderRadius: 12, cursor: "pointer", fontWeight: 700, fontSize: 15 }}>✨ Generate Caption With AI</button>
-            <button onClick={saveProduct} style={{ flex: 1, background: "white", border: "1px solid #E5E7EB", padding: 14, borderRadius: 12, cursor: "pointer", fontWeight: 600 }}>💾 Save Product</button>
-          </div>
-        </div>
-
-        {caption && (
-          <div style={cardStyle}>
-            <h3 style={{ marginTop: 0 }}>👀 Preview - This Is How It Will Look On Facebook</h3>
-            <div style={{ background: "#F9FAFB", padding: 16, borderRadius: 12, whiteSpace: "pre-line", lineHeight: 1.6 }}>{caption}</div>
-            <button onClick={() => navigator.clipboard.writeText(caption)} style={{ marginTop: 12, background: "white", border: "1px solid #E5E7EB", padding: "10px 16px", borderRadius: 20, cursor: "pointer" }}>📋 Copy Caption</button>
-            <hr style={{ border: "none", borderTop: "1px solid #F3F4F6", margin: "20px 0" }} />
-            <h3 style={{ marginTop: 0 }}>🚀 Where To Post?</h3>
-            <label style={{ fontSize: 13, fontWeight: 600 }}>Platform</label><br />
-            <select value={platform} onChange={(e) => setPlatform(e.target.value)} style={{ ...inputStyle, marginTop: 4, marginBottom: 12 }}><option value="Facebook">Facebook</option><option value="Threads">Threads</option><option value="Instagram">Instagram</option></select>
-            <div style={{ display: "flex", gap: 10 }}>
-              <button onClick={publishNow} style={{ flex: 1, background: "#F59E0B", color: "white", border: "none", padding: 12, borderRadius: 12, cursor: "pointer", fontWeight: 700 }}>Publish Now</button>
-              <input type="datetime-local" value={scheduleTime} onChange={(e) => setScheduleTime(e.target.value)} style={{ flex: 1, ...inputStyle }} />
-              <button onClick={schedulePost} style={{ background: "#10B981", color: "white", border: "none", padding: "12px 18px", borderRadius: 12, cursor: "pointer", fontWeight: 700 }}>Schedule</button>
+              <div style={{ maxHeight: 120, overflowY: "auto", fontSize: 12 }}>
+                {published.map((s) => (<div key={s.id} style={{ background: "#FFFBEB", padding: 8, borderRadius: 8, marginBottom: 6 }}><b>{s.product}</b> • {s.platform} • Published</div>))}
+                {schedules.map((s) => (
+  <div key={s.id} style={{ background: "#ECFDF5", padding: 8, borderRadius: 8, marginBottom: 6, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+    <div><b>{s.product}</b> • {s.platform} • {s.scheduleTime}</div>
+    <button onClick={() => deleteSchedule(s.id)} style={{ background: "#FEE2E2", border: "none", padding: "4px 8px", borderRadius: 20, cursor: "pointer" }}>❌</button>
+  </div>
+))}
+                {published.length === 0 && schedules.length === 0 && <p style={{ color: "#9CA3AF" }}>No history yet.</p>}
+              </div>
             </div>
           </div>
-        )}
-
-        <div style={cardStyle}>
-          <h3 style={{ marginTop: 0 }}>📤 Post History</h3>
-          <b>Published ({published.length})</b>
-          {published.length === 0 && <p style={{ color: "#9CA3AF", fontSize: 13 }}>None yet.</p>}
-          {published.map((s) => (<div key={s.id} style={{ background: "#FFFBEB", padding: 10, borderRadius: 10, margin: "8px 0", fontSize: 13 }}><b>{s.product}</b> • {s.platform} • {s.publishedAt}<br />{s.caption.substring(0, 100)}...</div>))}
-          <br /><b>Scheduled ({schedules.length})</b>
-          {schedules.length === 0 && <p style={{ color: "#9CA3AF", fontSize: 13 }}>None yet.</p>}
-          {schedules.map((s) => (<div key={s.id} style={{ background: "#ECFDF5", padding: 10, borderRadius: 10, margin: "8px 0", fontSize: 13 }}><b>{s.product}</b> • {s.platform} • {s.scheduleTime}<br />{s.caption.substring(0, 100)}...</div>))}
         </div>
       </div>
     </div>
