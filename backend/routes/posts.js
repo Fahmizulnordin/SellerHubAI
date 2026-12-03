@@ -71,4 +71,10 @@ router.get("/products", (req, res) => {
   res.json(products);
 });
 
+router.delete("/products/:id", (req, res) => {
+  const id = Number(req.params.id);
+  products = products.filter((p) => p.id !== id);
+  res.json({ success: true });
+});
+
 module.exports = router;
