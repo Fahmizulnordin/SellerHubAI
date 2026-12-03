@@ -14,6 +14,10 @@ function App() {
   const [schedules, setSchedules] = useState([]);
   const [published, setPublished] = useState([]);
   const [products, setProducts] = useState([]);
+  const [fbToken, setFbToken] = useState(localStorage.getItem("fbToken") || "");
+const [fbPageId, setFbPageId] = useState(localStorage.getItem("fbPageId") || "");
+const [threadsToken, setThreadsToken] = useState(localStorage.getItem("threadsToken") || "");
+const [showConnect, setShowConnect] = useState(false);
 
   const loadSchedules = async () => { try { const r = await fetch("http://localhost:5000/api/posts/schedules"); setSchedules(await r.json()); } catch (e) {} };
 const deleteSchedule = async (id) => {
@@ -34,6 +38,13 @@ const clearAllSchedules = async () => {
 };
   const loadPublished = async () => { try { const r = await fetch("http://localhost:5000/api/posts/published"); setPublished(await r.json()); } catch (e) {} };
   const loadProducts = async () => { try { const r = await fetch("http://localhost:5000/api/posts/products"); setProducts(await r.json()); } catch (e) {} };
+  const saveTokens = () => {
+  localStorage.setItem("fbToken", fbToken);
+  localStorage.setItem("fbPageId", fbPageId);
+  localStorage.setItem("threadsToken", threadsToken);
+  alert("Accounts Connected! Facebook Page + Threads dah link.");
+  setShowConnect(false);
+};
   useEffect(() => { loadSchedules(); loadPublished(); loadProducts(); }, []);
 
   const togglePlatform = (p) => {
@@ -122,7 +133,27 @@ setCaption(newCaptions[activeTab] || data.caption);
           <div style={{ fontSize: 12 }}>📦 {products.length} Products • 📤 {published.length} Published • 🕒 {schedules.length} Scheduled</div>
         </div>
       </div>
+<div style={{ maxWidth: 1100, margin: "10px auto", padding: "0 16px", display: "flex", justifyContent: "flex-end" }}>
+  <button onClick={() => setShowConnect(!showConnect)} style={{ background: showConnect ? "#FEE2E2" : "#111827", color: showConnect ? "#111827" : "white", border: "none", padding: "8px 14px", borderRadius: 20, cursor: "pointer", fontSize: 12 }}>
+    {showConnect ? "✖️ Close" : "🔗 Connect Accounts"} {fbToken ? "• FB ✅" : ""} {threadsToken ? "• Threads ✅" : ""}
+  </button>
+</div>
 
+{showConnect && (
+  <div style={{ maxWidth: 1100, margin: "0 auto", padding: "0 16px" }}>
+    <div style={{ background: "white", borderRadius: 14, padding: 16, boxShadow: "0 2px 12px rgba(0,0,0,0.05)" }}>
+      <h3 style={{ margin: "0 0 10px 0" }}>🔗 Connect Your Accounts</h3>
+      <p style={{ fontSize: 12, color: "#6B7280" }}>Paste token dari Facebook & Threads kat sini. Token simpan kat browser kau je, tak hantar ke mana-mana.</p>
+      <label style={{ fontSize: 12, fontWeight: 600 }}>Facebook Page ID (BH Photography)</label>
+      <input value={fbPageId} onChange={(e) => setFbPageId(e.target.value)} placeholder="Cth: 123456789" style={{ width: "100%", padding: 10, borderRadius: 8, border: "1px solid #E5E7EB", margin: "4px 0 8px 0", boxSizing: "border-box" }} />
+      <label style={{ fontSize: 12, fontWeight: 600 }}>Facebook Page Access Token</label>
+      <input value={fbToken} onChange={(e) => setFbToken(e.target.value)} placeholder="Paste token dari Meta Developers" style={{ width: "100%", padding: 10, borderRadius: 8, border: "1px solid #E5E7EB", margin: "4px 0 8px 0", boxSizing: "border-box" }} />
+      <label style={{ fontSize: 12, fontWeight: 600 }}>Threads Access Token</label>
+      <input value={threadsToken} onChange={(e) => setThreadsToken(e.target.value)} placeholder="Paste token Threads" style={{ width: "100%", padding: 10, borderRadius: 8, border: "1px solid #E5E7EB", margin: "4px 0 10px 0", boxSizing: "border-box" }} />
+      <button onClick={saveTokens} style={{ background: "#10B981", color: "white", border: "none", padding: "10px 16px", borderRadius: 10, cursor: "pointer", fontWeight: 700 }}>Save & Connect</button>
+    </div>
+  </div>
+)}
       <div style={{ maxWidth: 1100, margin: "14px auto", padding: "0 16px" }}>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, alignItems: "start" }}>
           <div>
